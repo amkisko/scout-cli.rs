@@ -619,3 +619,25 @@ fn usage_help_documents_billing_period() {
         .stdout(predicate::str::contains("--by-day"))
         .stdout(predicate::str::contains("--concurrency"));
 }
+
+#[test]
+fn trace_help_documents_compact_and_trace_type() {
+    scout()
+        .arg("trace")
+        .arg("--help")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("--compact"))
+        .stdout(predicate::str::contains("--trace-type"));
+}
+
+#[test]
+fn jobs_help_documents_pagination() {
+    scout()
+        .arg("jobs")
+        .arg("--help")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("--limit"))
+        .stdout(predicate::str::contains("--offset"));
+}

@@ -145,23 +145,32 @@ See [packaging/flatpak/](packaging/flatpak/). Build may require a Rust-enabled S
 
 ## Usage
 
-All [OpenAPI v0.1](docs/openapi.yaml) endpoints are supported. For ScoutAPM API questions or additional endpoints, see [ScoutAPM documentation](https://scoutapm.com/docs).
+All [OpenAPI v0.1](docs/openapi.yaml) endpoints are supported via matching `scout` subcommands. For upstream API notes and the live OpenAPI export, see [ScoutAPM API docs](https://scoutapm.com/docs/api).
 
-**Output format:** use `-o` / `--output`, `--json`, or `--plain`:
+- `/usage` -> `scout billing` (org billed transactions, nodes, errors, logs)
+- `/apps`, metrics, endpoints -> `scout apps`, `metric`, `endpoints` (`--sort-by`, `--limit`, `--offset` on endpoint lists)
+- Jobs -> `scout jobs`, `job-metric`, `job-traces` (`--limit` / `--offset` on jobs and trace listings)
+- Traces -> `scout trace`, `endpoint-traces`, `job-traces` (`scout trace --compact`; saved traces need `--trace-type`)
+- Anomalies, errors, insights -> `anomaly-events`, `errors`, `insights*` (`anomaly-events` accepts `--limit` / `--offset`; insights history keeps cursor pagination)
+- `scout usage`: web transaction estimates from throughput (not in the OpenAPI file)
 
-- **plain** (default on a TTY) — human-readable tables and key-value text
-- **--plain** — script-stable tab-separated records (one per line); also keeps TSV when piped
-- **-o json** — pretty JSON (backward compatible)
-- **--json** — compact JSON for scripts
+Gaps: none for documented OpenAPI paths; `scout usage` is an extra convenience command beyond the bundled spec.
+
+Output format: use `-o` / `--output`, `--json`, or `--plain`:
+
+- `plain` (default on a TTY): human-readable tables and key-value text
+- `--plain`: script-stable tab-separated records (one per line); also keeps TSV when piped
+- `-o json`: pretty JSON (backward compatible)
+- `--json`: compact JSON for scripts
 - When stdout is not a TTY and none of the JSON/`--plain` flags force a mode, output defaults to compact JSON (RFC 0007).
 
-**Global flags:** `--quiet`, `--verbose`, `--debug`, `--no-color`, `--no-input`, `--timeout`, `--api-base`. Use `scout config --dry-run` to preview config writes. Most flags work before or after the subcommand.
+Global flags: `--quiet`, `--verbose`, `--debug`, `--no-color`, `--no-input`, `--timeout`, `--api-base`. Use `scout config --dry-run` to preview config writes. Most flags work before or after the subcommand.
 
-**Shell completions:** `scout completions bash|zsh|fish` (also installed by Homebrew and AUR packages).
+Shell completions: `scout completions bash|zsh|fish` (also installed by Homebrew and AUR packages).
 
-**Uninstall:** remove the binary (`brew uninstall scout-cli`, `cargo uninstall scout`, or your package manager). Config in `SCOUT_HOME` / `~/.config/scout` is left in place unless you delete it manually.
+Uninstall: remove the binary (`brew uninstall scout-cli`, `cargo uninstall scout`, or your package manager). Config in `SCOUT_HOME` / `~/.config/scout` is left in place unless you delete it manually.
 
-**Interactive TUI:** run `scout` with no arguments to start the interactive TUI and browse apps and endpoints (↑/↓ to select, Enter to load endpoints for the selected app, `?` for shortcuts, q or Esc to quit). Timestamps are shown in your local timezone by default; use `--utc` to show UTC only. Use `--no-input` or run in a non-terminal environment to disable the TUI.
+Interactive TUI: run `scout` with no arguments to start the interactive TUI and browse apps and endpoints (arrow keys to select, Enter to load endpoints for the selected app, `?` for shortcuts, q or Esc to quit). Timestamps are shown in your local timezone by default; use `--utc` to show UTC only. Use `--no-input` or run in a non-terminal environment to disable the TUI.
 
 ```bash
 # Plain text (default)
@@ -187,10 +196,10 @@ scout endpoint-metric 123 <endpoint_id> response_time --range 7days
 scout endpoint-traces 123 <endpoint_id> --range 1day
 
 # Jobs (background jobs)
-scout jobs 123 --range 1day
+scout jobs 123 --range 1day --limit 20 --offset 0
 scout job-metrics 123 <job_id>
 scout job-metric 123 default/MyWorker execution_time --range 7days
-scout job-traces 123 <job_id> --range 1day
+scout job-traces 123 <job_id> --range 1day --limit 20
 
 # Usage and billing
 scout usage --from 7d
@@ -204,9 +213,11 @@ scout docs rails
 
 # Traces
 scout trace 123 456
+scout trace 123 456 --compact
+scout endpoint-traces 123 <endpoint_id> --range 1day --limit 20
 
 # Anomaly events
-scout anomaly-events 123 --range 7days [--state open|closed|all] [--metric response_time] [--endpoint "Controller#action"]
+scout anomaly-events 123 --range 7days --limit 20 [--state open|closed|all] [--metric response_time] [--endpoint "Controller#action"]
 scout anomaly-event 123 456
 
 # Errors

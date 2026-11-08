@@ -122,9 +122,8 @@ pub fn diff_metric_buckets(
 ) -> DiffReport {
     let left_map = metric_series_map(&left.series);
     let right_map = metric_series_map(&right.series);
-    let mut keys: Vec<String> = left_map.keys().chain(right_map.keys()).cloned().collect();
-    keys.sort();
-    keys.dedup();
+    let keys =
+        crate::query_url::sorted_union_keys(left_map.keys().cloned(), right_map.keys().cloned());
 
     let mut changes = Vec::new();
     for key in keys {
@@ -192,9 +191,8 @@ fn diff_range_records(
 ) -> DiffReport {
     let left_map = records_map(&extract_records(&left.data), record_key);
     let right_map = records_map(&extract_records(&right.data), record_key);
-    let mut keys: Vec<String> = left_map.keys().chain(right_map.keys()).cloned().collect();
-    keys.sort();
-    keys.dedup();
+    let keys =
+        crate::query_url::sorted_union_keys(left_map.keys().cloned(), right_map.keys().cloned());
 
     let mut changes = Vec::new();
     for key in keys {

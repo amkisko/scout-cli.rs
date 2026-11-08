@@ -30,7 +30,7 @@ pub async fn pull_trace_by_id(
         return Ok(StoreAction::Skipped);
     }
     let trace = client
-        .fetch_trace(app_id, trace_id)
+        .fetch_trace(app_id, trace_id, false, None)
         .await
         .map_err(|error| error.to_string())?;
     store.store_entity(app_id, "traces", &trace_id.to_string(), trace, force)
@@ -77,7 +77,7 @@ where
             endpoint_ids.len()
         ));
         let listing = client
-            .list_endpoint_traces(app_id, endpoint_id, Some(from), Some(to), None)
+            .list_endpoint_traces(app_id, endpoint_id, Some(from), Some(to), None, None, None)
             .await
             .map_err(|error| error.to_string())?;
         store_listed_traces(client, store, app_id, &listing, force, &mut report).await?;
@@ -95,7 +95,7 @@ where
             job_ids.len()
         ));
         let listing = client
-            .list_job_traces(app_id, job_id, Some(from), Some(to), None)
+            .list_job_traces(app_id, job_id, Some(from), Some(to), None, None, None)
             .await
             .map_err(|error| error.to_string())?;
         store_listed_traces(client, store, app_id, &listing, force, &mut report).await?;
@@ -154,7 +154,7 @@ async fn job_ids_for_range(
         store.load_range_snapshot(app_id, "jobs", from, to)?
     } else {
         let data = client
-            .list_jobs(app_id, Some(from), Some(to), None)
+            .list_jobs(app_id, Some(from), Some(to), None, None, None)
             .await
             .map_err(|error| error.to_string())?;
         store.store_range_snapshot(app_id, "jobs", from, to, data, false)?;

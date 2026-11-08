@@ -43,3 +43,9 @@ bump-homebrew:
 		--repository amkisko/scout-cli.rs \
 		--mirror "$(CURDIR)/packaging/homebrew/scout-cli.rb" \
 		--commit
+
+.PHONY: pressure-bench
+pressure-bench:
+	ruby benchmarks/pressure.rb --calibrate
+	PRESSURE_LOADS=10,50,200 PRESSURE_SAMPLES=3 ruby benchmarks/pressure.rb --gate
+

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.6.2 (2026-11-08)
+
+- Refresh `docs/openapi.yaml` for org `/usage`, jobs, trace `compact=true`, and list pagination on jobs, traces, and anomaly events.
+- Add `--limit` / `--offset` on `scout jobs`, `endpoint-traces`, `job-traces`, and `anomaly-events`; add `scout trace --compact` and `--trace-type` for saved insight traces.
+- Add `scout_lib::query_url` helpers and diff key union without extra sort pass (pressure episode).
+
 ## 0.6.1 (2026-10-02)
 
 - Publish the CLI on crates.io as `scoutapm-cli` (binary remains `scout`); `scout` and `scout-cli` are taken by other projects.

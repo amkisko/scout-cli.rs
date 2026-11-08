@@ -87,7 +87,7 @@ async fn web_url_for_command(
             let job_id = resolve_job_id(job_id).map_err(Error::Other)?;
             Ok(Some(build_job_url(app_id, &job_id)))
         }
-        Commands::Trace { app, trace_id } => {
+        Commands::Trace { app, trace_id, .. } => {
             let app_id = resolve_command_app_id_async(client, app, context.app_id_override).await?;
             Ok(Some(build_trace_url(app_id, *trace_id)))
         }
@@ -232,6 +232,8 @@ pub async fn api_command_value(
             from,
             to,
             range,
+            limit,
+            offset,
         } => {
             let app_id =
                 resolve_command_app_id_async(client, &app, context.app_id_override).await?;
@@ -244,6 +246,8 @@ pub async fn api_command_value(
                     from.as_deref(),
                     to.as_deref(),
                     range.as_deref(),
+                    limit,
+                    offset,
                 )
                 .await?;
             Ok(data)
@@ -253,12 +257,21 @@ pub async fn api_command_value(
             from,
             to,
             range,
+            limit,
+            offset,
         } => {
             let app_id =
                 resolve_command_app_id_async(client, &app, context.app_id_override).await?;
             status_message(context.quiet, "Fetching jobs…");
             let data = client
-                .list_jobs(app_id, from.as_deref(), to.as_deref(), range.as_deref())
+                .list_jobs(
+                    app_id,
+                    from.as_deref(),
+                    to.as_deref(),
+                    range.as_deref(),
+                    limit,
+                    offset,
+                )
                 .await?;
             Ok(data)
         }
@@ -300,6 +313,8 @@ pub async fn api_command_value(
             from,
             to,
             range,
+            limit,
+            offset,
         } => {
             let app_id =
                 resolve_command_app_id_async(client, &app, context.app_id_override).await?;
@@ -313,19 +328,34 @@ pub async fn api_command_value(
                     from.as_deref(),
                     to.as_deref(),
                     range.as_deref(),
+                    limit,
+                    offset,
                 )
                 .await?;
             Ok(data)
         }
-        Commands::Trace { app, trace_id } => {
+        Commands::Trace {
+            app,
+            trace_id,
+            compact,
+            trace_type,
+        } => {
             let app_id =
                 resolve_command_app_id_async(client, &app, context.app_id_override).await?;
             status_message(context.quiet, "Fetching trace…");
-            match client.fetch_trace(app_id, trace_id).await {
+            match client
+                .fetch_trace(
+                    app_id,
+                    trace_id,
+                    compact,
+                    trace_type.as_deref(),
+                )
+                .await
+            {
                 Ok(trace) => Ok(trace),
                 Err(Error::Api(api)) if api.status_code == Some(404) => Err(Error::Api(
                     ApiError::new(
-                        "trace not found (background job traces have no detail endpoint; use scout job-traces)",
+                        "trace not found (check trace id, 7-day retention, or pass --trace-type for saved insight traces)",
                         api.status_code,
                         api.response_data,
                     ),
@@ -341,6 +371,8 @@ pub async fn api_command_value(
             state,
             metric,
             endpoint,
+            limit,
+            offset,
         } => {
             let app_id =
                 resolve_command_app_id_async(client, &app, context.app_id_override).await?;
@@ -349,7 +381,7 @@ pub async fn api_command_value(
                 None => None,
             };
             status_message(context.quiet, "Fetching anomaly events…");
-            let list = client
+            let results = client
                 .list_anomaly_events(
                     app_id,
                     from.as_deref(),
@@ -358,9 +390,11 @@ pub async fn api_command_value(
                     state.as_deref(),
                     metric.as_deref(),
                     endpoint.as_deref(),
+                    limit,
+                    offset,
                 )
                 .await?;
-            Ok(serde_json::to_value(&list).map_err(|e| Error::Other(e.to_string()))?)
+            Ok(results)
         }
         Commands::AnomalyEvent {
             app,

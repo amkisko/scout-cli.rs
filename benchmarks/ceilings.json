@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "headroom": 1.15,
+  "propose_basis": {
+    "wall_ms": "max",
+    "cpu_ms": "max",
+    "peak_rss_bytes": "median",
+    "parse_p95_us": "max",
+    "resolve_p95_us": "max",
+    "render_p95_us": "max",
+    "lock_p95_us": "max"
+  },
+  "loads": {
+    "10": {
+      "wall_ms": 12,
+      "cpu_ms": 12,
+      "peak_rss_bytes": 3655271,
+      "parse_p95_us": 12,
+      "resolve_p95_us": 34,
+      "render_p95_us": 17,
+      "lock_p95_us": 267
+    },
+    "50": {
+      "wall_ms": 20,
+      "cpu_ms": 20,
+      "peak_rss_bytes": 4898816,
+      "parse_p95_us": 36,
+      "resolve_p95_us": 180,
+      "render_p95_us": 65,
+      "lock_p95_us": 267
+    },
+    "200": {
+      "wall_ms": 53,
+      "cpu_ms": 53,
+      "peak_rss_bytes": 10588980,
+      "parse_p95_us": 96,
+      "resolve_p95_us": 564,
+      "render_p95_us": 244,
+      "lock_p95_us": 441
+    }
+  }
+}

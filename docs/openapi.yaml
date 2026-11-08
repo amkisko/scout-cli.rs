@@ -1,7 +1,13 @@
 openapi: 3.0.3
 info:
   title: Scout APM API
-  description: Scout APM API for accessing application performance monitoring data
+  description: |
+    Scout APM API for accessing application performance monitoring data.
+    Mirrors the contract described at https://scoutapm.com/docs/api and the
+    OpenAPI export in organization settings. Recent additions include org
+    `/usage` (billing), background jobs, trace `compact=true`, and list
+    pagination (`limit`/`offset` with `total_count` and `has_more`) on jobs,
+    endpoint traces, job traces, and anomaly events.
   version: "0.1"
   contact:
     name: Scout APM Support
@@ -239,6 +245,8 @@ paths:
         - $ref: '#/components/parameters/Endpoint'
         - $ref: '#/components/parameters/FromTimestamp'
         - $ref: '#/components/parameters/ToTimestamp'
+        - $ref: '#/components/parameters/ListLimit'
+        - $ref: '#/components/parameters/ListOffset'
       responses:
         '200':
           description: Successful response
@@ -256,7 +264,11 @@ paths:
   /apps/{id}/jobs:
     get:
       summary: List background jobs
-      description: Returns a list of all background jobs for the application with performance metrics
+      description: >
+        Returns background jobs for the application with performance metrics.
+        Without `limit` or `offset`, `results` is the full job array. With either
+        parameter, `results` is a paginated object (`jobs`, `count`, `total_count`,
+        `has_more`); default page size is 20.
       operationId: listJobs
       tags:
         - Jobs
@@ -264,13 +276,17 @@ paths:
         - $ref: '#/components/parameters/AppId'
         - $ref: '#/components/parameters/FromTimestamp'
         - $ref: '#/components/parameters/ToTimestamp'
+        - $ref: '#/components/parameters/ListLimit'
+        - $ref: '#/components/parameters/ListOffset'
       responses:
         '200':
           description: Successful response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/JobsListResponse'
+                oneOf:
+                  - $ref: '#/components/schemas/JobsListResponse'
+                  - $ref: '#/components/schemas/PaginatedJobsListResponse'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
@@ -330,7 +346,10 @@ paths:
   /apps/{id}/jobs/{job_id}/traces:
     get:
       summary: List traces for job
-      description: Returns traces for a specific background job (max 100, within 7 days)
+      description: >
+        Returns traces for a background job (within 7 days). Supports `limit` and
+        `offset`; default page size 20. Each listing includes `total_count` and
+        `has_more` when paginated.
       operationId: listJobTraces
       tags:
         - Jobs
@@ -339,6 +358,8 @@ paths:
         - $ref: '#/components/parameters/JobId'
         - $ref: '#/components/parameters/FromTimestamp'
         - $ref: '#/components/parameters/ToTimestamp'
+        - $ref: '#/components/parameters/ListLimit'
+        - $ref: '#/components/parameters/ListOffset'
       responses:
         '200':
           description: Successful response
@@ -356,7 +377,11 @@ paths:
   /apps/{id}/traces/{trace_id}:
     get:
       summary: Get trace details
-      description: Returns detailed information for a specific trace
+      description: >
+        Returns detailed information for a trace (endpoint or background job).
+        Pass `compact=true` for an LLM-oriented span tree (collapsed siblings, top
+        100 slow spans). Saved insight traces require `trace_type` (`SavedRequest`
+        or `SavedSlowJob`).
       operationId: getTrace
       tags:
         - Traces
@@ -368,6 +393,8 @@ paths:
           description: Trace identifier
           schema:
             type: integer
+        - $ref: '#/components/parameters/CompactTrace'
+        - $ref: '#/components/parameters/TraceType'
       responses:
         '200':
           description: Successful response
@@ -472,7 +499,10 @@ paths:
   /apps/{id}/anomaly_events:
     get:
       summary: List anomaly events
-      description: Returns anomaly events for the application overlapping the given timeframe (max 100, within 30 days)
+      description: >
+        Returns anomaly events overlapping the timeframe (within 30 days).
+        Supports `limit` and `offset` (default page size 20) with `total_count`
+        and `has_more` in the paginated `results` shape.
       operationId: listAnomalyEvents
       tags:
         - Anomalies
@@ -480,6 +510,8 @@ paths:
         - $ref: '#/components/parameters/AppId'
         - $ref: '#/components/parameters/FromTimestamp'
         - $ref: '#/components/parameters/ToTimestamp'
+        - $ref: '#/components/parameters/ListLimit'
+        - $ref: '#/components/parameters/ListOffset'
         - name: state
           in: query
           required: false
@@ -797,6 +829,44 @@ components:
         minimum: 0
         default: 0
 
+    ListLimit:
+      name: limit
+      in: query
+      required: false
+      description: Maximum items to return (default 20 when paginating)
+      schema:
+        type: integer
+        minimum: 1
+        default: 20
+
+    ListOffset:
+      name: offset
+      in: query
+      required: false
+      description: Number of items to skip for pagination
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+
+    CompactTrace:
+      name: compact
+      in: query
+      required: false
+      description: Return collapsed LLM-oriented span tree
+      schema:
+        type: boolean
+        default: false
+
+    TraceType:
+      name: trace_type
+      in: query
+      required: false
+      description: Required for saved insight traces
+      schema:
+        type: string
+        enum: [SavedRequest, SavedSlowJob]
+
     JobId:
       name: job_id
       in: path
@@ -1072,6 +1142,33 @@ components:
         - header
         - results
 
+    PaginatedJobsListResponse:
+      type: object
+      properties:
+        header:
+          $ref: '#/components/schemas/StandardHeader'
+        results:
+          type: object
+          properties:
+            jobs:
+              type: array
+              items:
+                $ref: '#/components/schemas/Job'
+            count:
+              type: integer
+            total_count:
+              type: integer
+            has_more:
+              type: boolean
+          required:
+            - jobs
+            - count
+            - total_count
+            - has_more
+      required:
+        - header
+        - results
+
     JobMetricsListResponse:
       type: object
       properties:
@@ -1126,6 +1223,12 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/JobTrace'
+            count:
+              type: integer
+            total_count:
+              type: integer
+            has_more:
+              type: boolean
           required:
             - traces
       required:
@@ -1166,6 +1269,12 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/Trace'
+            count:
+              type: integer
+            total_count:
+              type: integer
+            has_more:
+              type: boolean
           required:
             - traces
       required:
@@ -1450,6 +1559,12 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/AnomalyEvent'
+            count:
+              type: integer
+            total_count:
+              type: integer
+            has_more:
+              type: boolean
           required:
             - anomaly_events
       required:

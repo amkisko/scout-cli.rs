@@ -10,6 +10,7 @@ pub mod config;
 pub mod error;
 pub mod helpers;
 pub mod org;
+pub(crate) mod query_url;
 pub mod resource_id;
 pub mod secret;
 pub mod time_parse;

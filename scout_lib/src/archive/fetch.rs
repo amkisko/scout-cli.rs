@@ -89,7 +89,7 @@ pub async fn pull_jobs(
         return Ok(());
     }
     let data = client
-        .list_jobs(app_id, Some(from), Some(to), None)
+        .list_jobs(app_id, Some(from), Some(to), None, None, None)
         .await
         .map_err(|error| error.to_string())?;
     count_store(
@@ -143,20 +143,28 @@ pub async fn pull_anomalies(
         report.skipped += 1;
         return Ok(());
     }
-    let events = client
-        .list_anomaly_events(app_id, Some(from), Some(to), None, Some("all"), None, None)
+    let results = client
+        .list_anomaly_events(
+            app_id,
+            Some(from),
+            Some(to),
+            None,
+            Some("all"),
+            None,
+            None,
+            None,
+            None,
+        )
         .await
         .map_err(|error| error.to_string())?;
+    let payload = if results.get("anomaly_events").is_some() {
+        results
+    } else {
+        json!({ "anomaly_events": Client::anomaly_events_rows(&results) })
+    };
     count_store(
         report,
-        store.store_range_snapshot(
-            app_id,
-            "anomalies",
-            from,
-            to,
-            json!({ "anomaly_events": events }),
-            false,
-        )?,
+        store.store_range_snapshot(app_id, "anomalies", from, to, payload, false)?,
     );
     Ok(())
 }

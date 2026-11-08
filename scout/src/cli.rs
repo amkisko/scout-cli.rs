@@ -276,7 +276,7 @@ pub enum Commands {
         range: Option<String>,
     },
 
-    /// List traces for an endpoint (max 100, within 7 days)
+    /// List traces for an endpoint (within 7 days; API default page size 20)
     #[command(
         arg_required_else_help = true,
         allow_missing_positional = true,
@@ -292,6 +292,10 @@ pub enum Commands {
         to: Option<String>,
         #[arg(long)]
         range: Option<String>,
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        offset: Option<u32>,
     },
 
     /// List background jobs
@@ -305,6 +309,10 @@ pub enum Commands {
         to: Option<String>,
         #[arg(long)]
         range: Option<String>,
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        offset: Option<u32>,
     },
 
     /// List available job metrics
@@ -342,7 +350,7 @@ pub enum Commands {
         range: Option<String>,
     },
 
-    /// List traces for a job (max 100, within 7 days)
+    /// List traces for a job (within 7 days; API default page size 20)
     #[command(
         arg_required_else_help = true,
         allow_missing_positional = true,
@@ -358,21 +366,30 @@ pub enum Commands {
         to: Option<String>,
         #[arg(long)]
         range: Option<String>,
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        offset: Option<u32>,
     },
 
     /// Fetch a trace
     #[command(
         arg_required_else_help = true,
         allow_missing_positional = true,
+        after_help = "Use --compact for the LLM-oriented span tree. Saved insight traces need --trace-type SavedRequest or SavedSlowJob.",
         next_help_heading = "Traces"
     )]
     Trace {
         #[command(flatten)]
         app: AppIdArgs,
         trace_id: u64,
+        #[arg(long)]
+        compact: bool,
+        #[arg(long, value_parser = ["SavedRequest", "SavedSlowJob"])]
+        trace_type: Option<String>,
     },
 
-    /// List anomaly events (max 100, within 30 days)
+    /// List anomaly events (within 30 days; API default page size 20)
     #[command(arg_required_else_help = true, next_help_heading = "Anomalies")]
     AnomalyEvents {
         #[command(flatten)]
@@ -389,6 +406,10 @@ pub enum Commands {
         metric: Option<String>,
         #[arg(long)]
         endpoint: Option<String>,
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        offset: Option<u32>,
     },
 
     /// Show one anomaly event

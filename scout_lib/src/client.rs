@@ -2,6 +2,7 @@
 
 use crate::error::{ApiError, AuthError, Error};
 use crate::helpers::{calculate_range, format_time, parse_time};
+use crate::query_url::{push_bool, push_optional, push_pagination, with_query};
 use chrono::Utc;
 use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, USER_AGENT};
 use reqwest::Client as HttpClient;
@@ -273,7 +274,8 @@ impl Client {
             .unwrap_or(Value::Null))
     }
 
-    /// List traces for a specific endpoint (max 100, within 7 days).
+    /// List traces for a specific endpoint (within 7 days; paginated by default).
+    #[allow(clippy::too_many_arguments)]
     pub async fn list_endpoint_traces(
         &self,
         app_id: u64,
@@ -281,6 +283,8 @@ impl Client {
         from: Option<&str>,
         to: Option<&str>,
         range: Option<&str>,
+        limit: Option<u32>,
+        offset: Option<u32>,
     ) -> Result<Value, Error> {
         let (from_str, to_str) = if let Some(r) = range {
             calculate_range(r, to).map_err(Error::Other)?
@@ -297,21 +301,43 @@ impl Client {
             (from_s, to_s)
         };
         validate_time_range(&from_str, &to_str)?;
-        let url = format!(
-            "{}/apps/{}/endpoints/{}/traces?from={}&to={}",
-            self.api_base,
-            app_id,
-            endpoint_id,
-            urlencoding::encode(&from_str),
-            urlencoding::encode(&to_str)
+        let mut params = vec![
+            format!("from={}", urlencoding::encode(&from_str)),
+            format!("to={}", urlencoding::encode(&to_str)),
+        ];
+        push_pagination(&mut params, limit, offset);
+        let path = format!(
+            "{}/apps/{}/endpoints/{}/traces",
+            self.api_base, app_id, endpoint_id
         );
+        let url = with_query(path, &params);
         let res: Value = self.send(self.auth(self.http.get(&url))).await?;
         Ok(res.get("results").cloned().unwrap_or(Value::Null))
     }
 
     /// Fetch a single trace by app and trace ID.
-    pub async fn fetch_trace(&self, app_id: u64, trace_id: u64) -> Result<Value, Error> {
-        let url = format!("{}/apps/{}/traces/{}", self.api_base, app_id, trace_id);
+    ///
+    /// Pass `compact` for the LLM-oriented span tree (`?compact=true`). For saved
+    /// insight traces, set `trace_type` to `SavedRequest` or `SavedSlowJob`.
+    pub async fn fetch_trace(
+        &self,
+        app_id: u64,
+        trace_id: u64,
+        compact: bool,
+        trace_type: Option<&str>,
+    ) -> Result<Value, Error> {
+        if let Some(trace_type) = trace_type {
+            if trace_type != "SavedRequest" && trace_type != "SavedSlowJob" {
+                return Err(Error::Other(
+                    "Invalid trace_type. Must be one of: SavedRequest, SavedSlowJob".to_string(),
+                ));
+            }
+        }
+        let mut params = Vec::new();
+        push_bool(&mut params, "compact", compact);
+        push_optional(&mut params, "trace_type", trace_type);
+        let path = format!("{}/apps/{}/traces/{}", self.api_base, app_id, trace_id);
+        let url = with_query(path, &params);
         let res: Value = self.send(self.auth(self.http.get(&url))).await?;
         Ok(res
             .get("results")
@@ -321,12 +347,18 @@ impl Client {
     }
 
     /// List background jobs for an application.
+    ///
+    /// Without `limit` or `offset`, returns the full listing as an array in
+    /// `results`. With either parameter, returns the paginated object shape.
+    #[allow(clippy::too_many_arguments)]
     pub async fn list_jobs(
         &self,
         app_id: u64,
         from: Option<&str>,
         to: Option<&str>,
         range: Option<&str>,
+        limit: Option<u32>,
+        offset: Option<u32>,
     ) -> Result<Value, Error> {
         let (from_str, to_str) = if let Some(r) = range {
             calculate_range(r, to).map_err(Error::Other)?
@@ -343,13 +375,13 @@ impl Client {
             (from_s, to_s)
         };
         validate_time_range(&from_str, &to_str)?;
-        let url = format!(
-            "{}/apps/{}/jobs?from={}&to={}",
-            self.api_base,
-            app_id,
-            urlencoding::encode(&from_str),
-            urlencoding::encode(&to_str)
-        );
+        let mut params = vec![
+            format!("from={}", urlencoding::encode(&from_str)),
+            format!("to={}", urlencoding::encode(&to_str)),
+        ];
+        push_pagination(&mut params, limit, offset);
+        let path = format!("{}/apps/{}/jobs", self.api_base, app_id);
+        let url = with_query(path, &params);
         let res: Value = self.send(self.auth(self.http.get(&url))).await?;
         Ok(res.get("results").cloned().unwrap_or(Value::Null))
     }
@@ -419,7 +451,8 @@ impl Client {
             .unwrap_or(Value::Null))
     }
 
-    /// List traces for a background job (max 100, within 7 days).
+    /// List traces for a background job (within 7 days; paginated by default).
+    #[allow(clippy::too_many_arguments)]
     pub async fn list_job_traces(
         &self,
         app_id: u64,
@@ -427,6 +460,8 @@ impl Client {
         from: Option<&str>,
         to: Option<&str>,
         range: Option<&str>,
+        limit: Option<u32>,
+        offset: Option<u32>,
     ) -> Result<Value, Error> {
         let (from_str, to_str) = if let Some(r) = range {
             calculate_range(r, to).map_err(Error::Other)?
@@ -443,19 +478,20 @@ impl Client {
             (from_s, to_s)
         };
         validate_time_range(&from_str, &to_str)?;
-        let url = format!(
-            "{}/apps/{}/jobs/{}/traces?from={}&to={}",
-            self.api_base,
-            app_id,
-            job_id,
-            urlencoding::encode(&from_str),
-            urlencoding::encode(&to_str)
-        );
+        let mut params = vec![
+            format!("from={}", urlencoding::encode(&from_str)),
+            format!("to={}", urlencoding::encode(&to_str)),
+        ];
+        push_pagination(&mut params, limit, offset);
+        let path = format!("{}/apps/{}/jobs/{}/traces", self.api_base, app_id, job_id);
+        let url = with_query(path, &params);
         let res: Value = self.send(self.auth(self.http.get(&url))).await?;
         Ok(res.get("results").cloned().unwrap_or(Value::Null))
     }
 
-    /// List anomaly events for an app (max 100, within 30 days).
+    /// List anomaly events for an app (within 30 days).
+    ///
+    /// Returns the API `results` object (array legacy shape or paginated wrapper).
     #[allow(clippy::too_many_arguments)]
     pub async fn list_anomaly_events(
         &self,
@@ -466,7 +502,9 @@ impl Client {
         state: Option<&str>,
         metric: Option<&str>,
         endpoint: Option<&str>,
-    ) -> Result<Vec<Value>, Error> {
+        limit: Option<u32>,
+        offset: Option<u32>,
+    ) -> Result<Value, Error> {
         if let Some(state) = state {
             if !VALID_ANOMALY_STATES.contains(&state) {
                 return Err(Error::Other(format!(
@@ -484,7 +522,6 @@ impl Client {
         if let (Some(ref f), Some(ref t)) = (&from_str, &to_str) {
             validate_time_range(f, t)?;
         }
-        let mut url = format!("{}/apps/{}/anomaly_events", self.api_base, app_id);
         let mut params = vec![];
         if let Some(ref f) = from_str {
             params.push(format!("from={}", urlencoding::encode(f)));
@@ -501,18 +538,23 @@ impl Client {
         if let Some(endpoint) = endpoint {
             params.push(format!("endpoint={}", urlencoding::encode(endpoint)));
         }
-        if !params.is_empty() {
-            url.push('?');
-            url.push_str(&params.join("&"));
-        }
+        push_pagination(&mut params, limit, offset);
+        let path = format!("{}/apps/{}/anomaly_events", self.api_base, app_id);
+        let url = with_query(path, &params);
         let res: Value = self.send(self.auth(self.http.get(&url))).await?;
-        let list = res
-            .get("results")
-            .and_then(|r| r.get("anomaly_events"))
+        Ok(res.get("results").cloned().unwrap_or(Value::Null))
+    }
+
+    /// Extract anomaly event rows from a `list_anomaly_events` results value.
+    pub fn anomaly_events_rows(results: &Value) -> Vec<Value> {
+        if let Some(rows) = results.as_array() {
+            return rows.clone();
+        }
+        results
+            .get("anomaly_events")
             .and_then(|a| a.as_array())
             .cloned()
-            .unwrap_or_default();
-        Ok(list)
+            .unwrap_or_default()
     }
 
     /// Get a single anomaly event by ID.
@@ -933,11 +975,22 @@ mod tests {
     async fn list_anomaly_events_invalid_state() {
         let c = Client::new("key".to_string());
         let err = c
-            .list_anomaly_events(1, None, None, None, Some("invalid"), None, None)
+            .list_anomaly_events(1, None, None, None, Some("invalid"), None, None, None, None)
             .await
             .unwrap_err();
         assert!(matches!(err, Error::Other(_)));
         assert!(err.to_string().contains("Invalid state"));
+    }
+
+    #[tokio::test]
+    async fn fetch_trace_invalid_trace_type() {
+        let c = Client::new("key".to_string());
+        let err = c
+            .fetch_trace(1, 9, false, Some("invalid"))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, Error::Other(_)));
+        assert!(err.to_string().contains("Invalid trace_type"));
     }
 
     #[tokio::test]
@@ -948,6 +1001,8 @@ mod tests {
                 1,
                 Some("2025-01-02T00:00:00Z"),
                 Some("2025-01-01T00:00:00Z"),
+                None,
+                None,
                 None,
                 None,
                 None,
