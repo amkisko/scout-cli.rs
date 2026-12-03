@@ -15,7 +15,7 @@
       {
         packages.default = pkgs.rustPlatform.buildRustPackage {
           pname = "scout-cli";
-          version = "0.6.2";
+          version = "0.7.0";
           src = self;
           cargoLock.lockFile = self + "/Cargo.lock";
           buildAndTestSubdir = "scout";

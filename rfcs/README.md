@@ -45,7 +45,7 @@ Procedural: RFC 0001 (Proposed).
 
 Informational: RFC 0002 (positioning).
 
-Standards Track, Stable: RFC 0003 (secrets and config), RFC 0004 (archive, diff, and batch), RFC 0005 (query commands and output).
+Standards Track, Stable: RFC 0003 (secrets and config), RFC 0004 (archive, diff, and batch), RFC 0005 (query commands and output), RFC 0008 (slim CLI features).
 
 Standards Track, Proposed: RFC 0006 (app resolve, web open, and agent setup), RFC 0007 (usage, billing, and CLI parity).
 

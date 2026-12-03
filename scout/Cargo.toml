@@ -26,7 +26,7 @@ cli-docs = ["dep:clap_complete", "dep:clap_mangen"]
 export-parquet = ["scout_lib/export-parquet"]
 
 [dependencies]
-scout_lib = { path = "../scout_lib", version = "0.6.2", default-features = false }
+scout_lib = { path = "../scout_lib", version = "0.7.0", default-features = false }
 chrono = { version = "0.4.43", default-features = false, features = [
   "clock",
   "std",

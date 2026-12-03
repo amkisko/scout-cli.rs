@@ -6,7 +6,7 @@
 
 PORTNAME=	scout-cli
 DISTVERSIONPREFIX=	v
-DISTVERSION=	0.6.2
+DISTVERSION=	0.7.0
 CATEGORIES=	sysutils
 MAINTAINER=	contact@kiskolabs.com
 COMMENT=	ScoutAPM CLI - query apps, endpoints, traces, metrics, and errors

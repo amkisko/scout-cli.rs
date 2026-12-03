@@ -1,7 +1,7 @@
 # RFC 0008: Slim CLI features
 
 - Type: Standards Track
-- Status: Draft
+- Status: Stable
 - Created: 2026-12-02
 - Author: Scout CLI contributors
 - Relates: RFC 0005
