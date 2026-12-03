@@ -6,6 +6,10 @@ use std::fmt::Write;
 use std::io::Write as IoWrite;
 use std::process::{Command, Stdio};
 
+#[path = "output_script.rs"]
+mod script;
+pub use script::{format_script_plain, has_more_truncated, warn_if_has_more};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum OutputMode {
     #[default]
@@ -220,31 +224,6 @@ fn render_table(
     }
 }
 
-pub fn format_script_plain(value: &Value) -> String {
-    match value {
-        Value::Array(items) if items.iter().all(Value::is_object) => items
-            .iter()
-            .map(format_script_record)
-            .collect::<Vec<_>>()
-            .join("\n"),
-        Value::Object(_) => format_script_record(value),
-        other => other.to_string(),
-    }
-}
-
-fn format_script_record(value: &Value) -> String {
-    let Some(map) = value.as_object() else {
-        return value.to_string();
-    };
-    map.iter()
-        .map(|(key, nested)| {
-            let rendered = as_short_str(nested).unwrap_or_else(|| nested.to_string());
-            format!("{key}={rendered}")
-        })
-        .collect::<Vec<_>>()
-        .join("\t")
-}
-
 fn union_object_keys(items: &[Value]) -> Vec<String> {
     let mut keys = Vec::new();
     for item in items {
@@ -297,18 +276,6 @@ mod tests {
             resolve_output_mode(OutputFormat::Json, false, true, false),
             OutputMode::ScriptPlain
         );
-    }
-
-    #[test]
-    fn format_script_plain_one_record_per_line() {
-        let value = serde_json::json!([
-            {"id": 1, "name": "a"},
-            {"id": 2, "name": "b"}
-        ]);
-        let output = format_script_plain(&value);
-        assert_eq!(output.lines().count(), 2);
-        assert!(output.contains("id=1"));
-        assert!(output.contains("name=b"));
     }
 
     #[test]

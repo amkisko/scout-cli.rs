@@ -4,6 +4,7 @@ use crate::archive::metrics::MetricBucket;
 use crate::archive::store::RangeSnapshotFile;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -15,29 +16,30 @@ pub enum DiffResource {
     Jobs,
 }
 
+// Field order keeps streamed JSON identical to the CLI's sorted object representation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DiffSide {
-    pub label: String,
     pub from: String,
+    pub label: String,
     pub to: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DiffChange {
-    pub key: String,
+    pub delta: Option<f64>,
     pub field: String,
+    pub key: String,
     pub left: Option<f64>,
     pub right: Option<f64>,
-    pub delta: Option<f64>,
     pub status: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DiffReport {
-    pub resource: String,
-    pub left: DiffSide,
-    pub right: DiffSide,
     pub changes: Vec<DiffChange>,
+    pub left: DiffSide,
+    pub resource: String,
+    pub right: DiffSide,
 }
 
 pub fn diff_endpoints(
@@ -59,7 +61,7 @@ pub fn diff_endpoints(
                 .or_else(|| record.get("formatted_method_name"))
                 .and_then(Value::as_str)
                 .unwrap_or("unknown")
-                .to_string()
+                .into()
         },
         &[
             "response_time",
@@ -107,7 +109,7 @@ pub fn diff_jobs(
                 .or_else(|| record.get("name"))
                 .and_then(Value::as_str)
                 .unwrap_or("unknown")
-                .to_string()
+                .into()
         },
         &["throughput", "execution_time", "latency", "time_consumed"],
     )
@@ -167,15 +169,15 @@ pub fn diff_metric_buckets(
 }
 
 pub fn extract_endpoint_array_for_export(data: &Value) -> Vec<Value> {
-    extract_endpoint_array(data)
+    extract_endpoint_array(data).to_vec()
 }
 
 pub fn extract_error_groups_for_export(data: &Value) -> Vec<Value> {
-    extract_error_groups(data)
+    extract_error_groups(data).to_vec()
 }
 
 pub fn extract_jobs_array_for_export(data: &Value) -> Vec<Value> {
-    extract_jobs_array(data)
+    extract_jobs_array(data).to_vec()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -185,18 +187,21 @@ fn diff_range_records(
     right: &RangeSnapshotFile,
     left_label: &str,
     right_label: &str,
-    extract_records: fn(&Value) -> Vec<Value>,
-    record_key: fn(&Value) -> String,
+    extract_records: fn(&Value) -> &[Value],
+    record_key: fn(&Value) -> Cow<'_, str>,
     numeric_fields: &[&str],
 ) -> DiffReport {
-    let left_map = records_map(&extract_records(&left.data), record_key);
-    let right_map = records_map(&extract_records(&right.data), record_key);
-    let keys =
-        crate::query_url::sorted_union_keys(left_map.keys().cloned(), right_map.keys().cloned());
+    let mut records = BTreeMap::new();
+    for record in extract_records(&left.data) {
+        records.entry(record_key(record)).or_insert((None, None)).0 = Some(record);
+    }
+    for record in extract_records(&right.data) {
+        records.entry(record_key(record)).or_insert((None, None)).1 = Some(record);
+    }
 
     let mut changes = Vec::new();
-    for key in keys {
-        match (left_map.get(&key), right_map.get(&key)) {
+    for (key, (left_record, right_record)) in records {
+        match (left_record, right_record) {
             (Some(left_record), Some(right_record)) => {
                 for field in numeric_fields {
                     let left_value = numeric_field(left_record, field);
@@ -205,7 +210,7 @@ fn diff_range_records(
                         continue;
                     }
                     changes.push(DiffChange {
-                        key: key.clone(),
+                        key: key.to_string(),
                         field: (*field).to_string(),
                         left: left_value,
                         right: right_value,
@@ -220,7 +225,7 @@ fn diff_range_records(
                 }
             }
             (Some(_), None) => changes.push(DiffChange {
-                key: key.clone(),
+                key: key.into_owned(),
                 field: resource.to_string(),
                 left: Some(1.0),
                 right: None,
@@ -228,7 +233,7 @@ fn diff_range_records(
                 status: "removed".to_string(),
             }),
             (None, Some(_)) => changes.push(DiffChange {
-                key: key.clone(),
+                key: key.into_owned(),
                 field: resource.to_string(),
                 left: None,
                 right: Some(1.0),
@@ -255,59 +260,51 @@ fn diff_range_records(
     }
 }
 
-fn records_map(records: &[Value], record_key: fn(&Value) -> String) -> BTreeMap<String, Value> {
-    let mut map = BTreeMap::new();
-    for record in records {
-        map.insert(record_key(record), record.clone());
-    }
-    map
-}
-
-fn error_group_key(record: &Value) -> String {
+fn error_group_key(record: &Value) -> Cow<'_, str> {
     let name = record
         .get("name")
         .or_else(|| record.get("message"))
         .and_then(Value::as_str)
         .unwrap_or("unknown");
     if let Some(id) = record.get("id").and_then(Value::as_u64) {
-        format!("{id}:{name}")
+        format!("{id}:{name}").into()
     } else {
-        name.to_string()
+        name.into()
     }
 }
 
-fn extract_endpoint_array(data: &Value) -> Vec<Value> {
+fn extract_endpoint_array(data: &Value) -> &[Value] {
     extract_named_array(data, &["endpoints"])
 }
 
-fn extract_error_groups(data: &Value) -> Vec<Value> {
+fn extract_error_groups(data: &Value) -> &[Value] {
     extract_named_array(data, &["error_groups"])
 }
 
-fn extract_jobs_array(data: &Value) -> Vec<Value> {
+fn extract_jobs_array(data: &Value) -> &[Value] {
     extract_named_array(data, &["jobs"])
 }
 
-fn extract_named_array(data: &Value, names: &[&str]) -> Vec<Value> {
+fn extract_named_array<'a>(data: &'a Value, names: &[&str]) -> &'a [Value] {
     if let Some(array) = data.as_array() {
-        return array.clone();
+        return array;
     }
     for name in names {
         if let Some(array) = data.get(*name).and_then(Value::as_array) {
-            return array.clone();
+            return array;
         }
     }
     if let Some(results) = data.get("results") {
         if let Some(array) = results.as_array() {
-            return array.clone();
+            return array;
         }
         for name in names {
             if let Some(array) = results.get(*name).and_then(Value::as_array) {
-                return array.clone();
+                return array;
             }
         }
     }
-    Vec::new()
+    &[]
 }
 
 fn numeric_field(record: &Value, field: &str) -> Option<f64> {

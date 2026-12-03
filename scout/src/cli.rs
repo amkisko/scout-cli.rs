@@ -2,52 +2,23 @@
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
-pub const LONG_ABOUT: &str = "\
-Query ScoutAPM apps, endpoints, traces, metrics, and errors from the terminal.
-
-Examples:
-  scout apps
-  scout endpoints 123 --range 1day
-  scout endpoints my-app --range 1day --web
-  scout metric 123 response_time --range 7days
-  scout parse-url \"https://scoutapm.com/apps/123\"
-  scout setup
-  echo '[{\"args\":[\"archive\",\"path\"]}]' | scout batch
-
-Documentation: https://github.com/amkisko/scout-cli.rs
-API reference: https://github.com/amkisko/scout-cli.rs/blob/main/docs/openapi.yaml
-Report issues: https://github.com/amkisko/scout-cli.rs/issues";
-
-pub const AFTER_HELP: &str = "\
-Output:
-  -o plain          Human-readable tables (default)
-  --plain           Script-stable tab-separated records
-  -o json           Pretty JSON (backward compatible)
-  --json            Compact JSON for scripts
-
-App targeting:
-  APP               Numeric id or exact app name (optional when --app-id / SCOUT_APP / SCOUT_APP_ID is set)
-  --app-id / SCOUT_APP_ID / app.id
-  SCOUT_APP / app.name
-
-Batch (`scout batch`): stdout is always a JSON report; use --json-pretty for indented output.
-
-Interactive TUI (no subcommand): --app, --tab, --refresh, --utc
-
-Exit codes: 0 success, 1 general error, 2 usage, 3 auth, 4 API, 5 I/O
-
-Run `scout help <command>` for command-specific examples.";
+#[path = "cli_help.rs"]
+mod help;
+use help::after_help;
+pub use help::{AFTER_HELP, LONG_ABOUT};
 
 #[derive(Parser)]
+#[cfg_attr(
+    not(feature = "tui"),
+    command(subcommand_required = true, arg_required_else_help = true)
+)]
 #[command(
     name = "scout",
     version,
     author,
     about = "ScoutAPM CLI — query apps, endpoints, traces, and metrics",
     long_about = LONG_ABOUT,
-    after_help = AFTER_HELP,
-    subcommand_required = false,
-    arg_required_else_help = false,
+    after_help = after_help(),
     disable_help_subcommand = false
 )]
 pub struct Cli {
@@ -90,7 +61,8 @@ pub struct Cli {
     #[arg(long, global = true, env = "SCOUT_NO_COLOR")]
     pub no_color: bool,
 
-    /// Disable interactive prompts and the default TUI.
+    /// Disable interactive prompts.
+    #[cfg_attr(feature = "tui", doc = " Also disables the interactive TUI.")]
     #[arg(long, global = true)]
     pub no_input: bool,
 
@@ -115,10 +87,12 @@ pub struct Cli {
     #[arg(short = 'w', long = "web", global = true)]
     pub web: bool,
 
+    #[cfg(feature = "tui")]
     /// Start with this app selected in the interactive TUI.
     #[arg(long, global = true, hide = true)]
     pub app: Option<String>,
 
+    #[cfg(feature = "tui")]
     /// Initial tab when opening an app in the interactive TUI.
     #[arg(
         long,
@@ -129,10 +103,12 @@ pub struct Cli {
     )]
     pub tab: TuiTabArg,
 
+    #[cfg(feature = "tui")]
     /// Auto-refresh interval in seconds in the interactive TUI (0 = off).
     #[arg(long, default_value = "0", global = true, hide = true)]
     pub refresh: u64,
 
+    #[cfg(feature = "tui")]
     /// Show timestamps in UTC only in the interactive TUI.
     #[arg(long, global = true, hide = true)]
     pub utc: bool,
@@ -141,6 +117,7 @@ pub struct Cli {
     pub command: Option<Commands>,
 }
 
+#[cfg(feature = "tui")]
 #[derive(Clone, Copy, ValueEnum)]
 pub enum TuiTabArg {
     Endpoints,
@@ -618,12 +595,14 @@ pub enum Commands {
         command: ConfigCommands,
     },
 
+    #[cfg(feature = "cli-docs")]
     /// Generate shell completions
     #[command(next_help_heading = "Utilities")]
     Completions {
         shell: crate::completions::CompletionShell,
     },
 
+    #[cfg(feature = "cli-docs")]
     /// Print the man page to stdout
     #[command(next_help_heading = "Utilities")]
     Man,
@@ -666,7 +645,7 @@ pub enum Commands {
           Output:\n  \
           Always a JSON report on stdout with ok, data, and error per operation.\n  \
           Use --json-pretty for indented output.\n\n\
-          Not allowed inside batch: nested batch, completions, man, version, config set/unset.\n\n\
+          Batch accepts data commands. Nested batch and config set/unset are disabled.\n\n\
           Examples:\n  \
           echo '[{\"args\":[\"archive\",\"path\"]}]' | scout batch\n  \
           scout batch --file plan.json\n  \

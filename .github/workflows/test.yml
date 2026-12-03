@@ -30,7 +30,22 @@ jobs:
       - run: cargo run -p release --bin check-loc
       - run: cargo build --workspace
       - run: cargo test --workspace
+      - run: cargo test --locked -p scoutapm-cli --features tui,cli-docs
       - uses: SonarSource/sonarqube-scan-action@22918119ff8e1ca75a623e15c8296b6ea4fbe28f # v8.2.1
         continue-on-error: true
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  scout-delivery:
+    strategy:
+      matrix:
+        runner: [ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check default scout delivery budget
+        env:
+          SCOUT_DELIVERY_RUNNER: ${{ matrix.runner }}
+        run: make delivery-budget

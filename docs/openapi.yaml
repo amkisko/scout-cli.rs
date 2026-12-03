@@ -3,11 +3,10 @@ info:
   title: Scout APM API
   description: |
     Scout APM API for accessing application performance monitoring data.
-    Mirrors the contract described at https://scoutapm.com/docs/api and the
-    OpenAPI export in organization settings. Recent additions include org
-    `/usage` (billing), background jobs, trace `compact=true`, and list
-    pagination (`limit`/`offset` with `total_count` and `has_more`) on jobs,
-    endpoint traces, job traces, and anomaly events.
+    Mirrors the live export at https://scoutapm.com/api/v0/openapi.yaml and
+    https://scoutapm.com/docs/api. House annotations (not in the upstream
+    export): org `/usage` for billing (`scout billing`), and query
+    `trace_type` on single-trace fetch for saved insight traces.
   version: "0.1"
   contact:
     name: Scout APM Support
@@ -236,7 +235,9 @@ paths:
   /apps/{id}/endpoints/{endpoint}/traces:
     get:
       summary: List traces for endpoint
-      description: Returns traces for a specific endpoint (max 100, within 7 days)
+      description: >
+        Returns traces for a specific endpoint within 7 days, slowest first.
+        Paginated with limit/offset (up to 100 per page).
       operationId: listEndpointTraces
       tags:
         - Traces
@@ -245,8 +246,8 @@ paths:
         - $ref: '#/components/parameters/Endpoint'
         - $ref: '#/components/parameters/FromTimestamp'
         - $ref: '#/components/parameters/ToTimestamp'
-        - $ref: '#/components/parameters/ListLimit'
-        - $ref: '#/components/parameters/ListOffset'
+        - $ref: '#/components/parameters/PageLimit'
+        - $ref: '#/components/parameters/PageOffset'
       responses:
         '200':
           description: Successful response
@@ -265,10 +266,14 @@ paths:
     get:
       summary: List background jobs
       description: >
-        Returns background jobs for the application with performance metrics.
-        Without `limit` or `offset`, `results` is the full job array. With either
-        parameter, `results` is a paginated object (`jobs`, `count`, `total_count`,
-        `has_more`); default page size is 20.
+        Returns background jobs for the application with performance metrics,
+        sorted by time consumed.
+
+
+        With no `limit`/`offset` parameters every job is returned as an array
+        in `results`, exactly as before. When either parameter is supplied,
+        `results` becomes an object with `jobs`, `count`, `total_count`, and
+        `has_more` for pagination.
       operationId: listJobs
       tags:
         - Jobs
@@ -276,11 +281,13 @@ paths:
         - $ref: '#/components/parameters/AppId'
         - $ref: '#/components/parameters/FromTimestamp'
         - $ref: '#/components/parameters/ToTimestamp'
-        - $ref: '#/components/parameters/ListLimit'
-        - $ref: '#/components/parameters/ListOffset'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
       responses:
         '200':
-          description: Successful response
+          description: >
+            Successful response. The `results` shape depends on whether
+            pagination parameters were supplied (see the operation description).
           content:
             application/json:
               schema:
@@ -347,9 +354,8 @@ paths:
     get:
       summary: List traces for job
       description: >
-        Returns traces for a background job (within 7 days). Supports `limit` and
-        `offset`; default page size 20. Each listing includes `total_count` and
-        `has_more` when paginated.
+        Returns traces for a specific background job within 7 days, slowest
+        first. Paginated with limit/offset (up to 100 per page).
       operationId: listJobTraces
       tags:
         - Jobs
@@ -358,8 +364,8 @@ paths:
         - $ref: '#/components/parameters/JobId'
         - $ref: '#/components/parameters/FromTimestamp'
         - $ref: '#/components/parameters/ToTimestamp'
-        - $ref: '#/components/parameters/ListLimit'
-        - $ref: '#/components/parameters/ListOffset'
+        - $ref: '#/components/parameters/PageLimit'
+        - $ref: '#/components/parameters/PageOffset'
       responses:
         '200':
           description: Successful response
@@ -378,10 +384,10 @@ paths:
     get:
       summary: Get trace details
       description: >
-        Returns detailed information for a trace (endpoint or background job).
-        Pass `compact=true` for an LLM-oriented span tree (collapsed siblings, top
-        100 slow spans). Saved insight traces require `trace_type` (`SavedRequest`
-        or `SavedSlowJob`).
+        Returns detailed information for a specific endpoint or job trace. Traces
+        are retained for 7 days. House note: pass `trace_type=SavedRequest` or
+        `SavedSlowJob` for saved insight traces (undocumented upstream;
+        supported by scout-cli).
       operationId: getTrace
       tags:
         - Traces
@@ -390,10 +396,24 @@ paths:
         - name: trace_id
           in: path
           required: true
-          description: Trace identifier
+          description: >-
+            Trace id from the endpoint traces list
+            (/apps/{id}/endpoints/{endpoint_id}/traces) or the job traces list
+            (/apps/{id}/jobs/{job_id}/traces). For job traces, total_call_time is
+            the job's duration in milliseconds and uri repeats metric_name.
           schema:
             type: integer
-        - $ref: '#/components/parameters/CompactTrace'
+        - name: compact
+          in: query
+          required: false
+          description: >-
+            Return a smaller span tree sized for LLM context windows. Identical sibling
+            spans collapse into one node with a count, redundant and empty fields are
+            dropped, and large trees keep the 100 slowest nodes. Spans follow
+            CompactTraceSpan instead of TraceSpan.
+          schema:
+            type: boolean
+            default: false
         - $ref: '#/components/parameters/TraceType'
       responses:
         '200':
@@ -500,9 +520,9 @@ paths:
     get:
       summary: List anomaly events
       description: >
-        Returns anomaly events overlapping the timeframe (within 30 days).
-        Supports `limit` and `offset` (default page size 20) with `total_count`
-        and `has_more` in the paginated `results` shape.
+        Returns anomaly events for the application overlapping the given
+        timeframe (within 30 days), newest first. Paginated with limit/offset
+        (up to 100 per page).
       operationId: listAnomalyEvents
       tags:
         - Anomalies
@@ -510,8 +530,6 @@ paths:
         - $ref: '#/components/parameters/AppId'
         - $ref: '#/components/parameters/FromTimestamp'
         - $ref: '#/components/parameters/ToTimestamp'
-        - $ref: '#/components/parameters/ListLimit'
-        - $ref: '#/components/parameters/ListOffset'
         - name: state
           in: query
           required: false
@@ -532,6 +550,8 @@ paths:
           description: Filter by endpoint name (exact match)
           schema:
             type: string
+        - $ref: '#/components/parameters/PageLimit'
+        - $ref: '#/components/parameters/PageOffset'
       responses:
         '200':
           description: Successful response
@@ -780,7 +800,7 @@ components:
       schema:
         type: string
         format: date-time
-        example: 2026-07-14T11:16:49Z
+        example: 2026-11-28T09:15:59Z
 
     ToTimestamp:
       name: to
@@ -790,7 +810,7 @@ components:
       schema:
         type: string
         format: date-time
-        example: 2026-07-15T11:16:49Z
+        example: 2026-11-29T09:15:59Z
 
     EndpointSortBy:
       name: sort_by
@@ -809,12 +829,13 @@ components:
       in: query
       required: false
       description: >
-        Maximum number of endpoints to return. Omit for the full listing (no
+        Maximum number of items to return. Omit for the full listing (no
         default limit). Supplying this switches the response to the paginated
         shape.
       schema:
         type: integer
         minimum: 1
+        maximum: 1000000
         example: 50
 
     Offset:
@@ -822,47 +843,43 @@ components:
       in: query
       required: false
       description: >
-        Number of endpoints to skip, for pagination. Supplying this switches the
+        Number of items to skip, for pagination. Supplying this switches the
         response to the paginated shape.
       schema:
         type: integer
         minimum: 0
+        maximum: 1000000
         default: 0
 
-    ListLimit:
+    PageLimit:
       name: limit
       in: query
       required: false
-      description: Maximum items to return (default 20 when paginating)
+      description: Maximum number of items to return
       schema:
         type: integer
         minimum: 1
-        default: 20
+        maximum: 100
+        default: 100
 
-    ListOffset:
+    PageOffset:
       name: offset
       in: query
       required: false
-      description: Number of items to skip for pagination
+      description: Number of items to skip, for pagination
       schema:
         type: integer
         minimum: 0
+        maximum: 1000000
         default: 0
-
-    CompactTrace:
-      name: compact
-      in: query
-      required: false
-      description: Return collapsed LLM-oriented span tree
-      schema:
-        type: boolean
-        default: false
 
     TraceType:
       name: trace_type
       in: query
       required: false
-      description: Required for saved insight traces
+      description: >
+        Undocumented in the upstream OpenAPI export. Required for saved
+        insight traces (SavedRequest or SavedSlowJob). Supported by scout-cli.
       schema:
         type: string
         enum: [SavedRequest, SavedSlowJob]
@@ -1142,29 +1159,41 @@ components:
         - header
         - results
 
+    PaginationMeta:
+      type: object
+      properties:
+        count:
+          type: integer
+          description: Number of items in this page
+        total_count:
+          type: integer
+          description: Total number of items across all pages
+        has_more:
+          type: boolean
+          description: Whether more items exist beyond this page
+      required:
+        - count
+        - total_count
+        - has_more
+
     PaginatedJobsListResponse:
       type: object
+      description: >
+        Returned when limit or offset is supplied.
       properties:
         header:
           $ref: '#/components/schemas/StandardHeader'
         results:
-          type: object
-          properties:
-            jobs:
-              type: array
-              items:
-                $ref: '#/components/schemas/Job'
-            count:
-              type: integer
-            total_count:
-              type: integer
-            has_more:
-              type: boolean
-          required:
-            - jobs
-            - count
-            - total_count
-            - has_more
+          allOf:
+            - type: object
+              properties:
+                jobs:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/Job'
+              required:
+                - jobs
+            - $ref: '#/components/schemas/PaginationMeta'
       required:
         - header
         - results
@@ -1217,20 +1246,16 @@ components:
         header:
           $ref: '#/components/schemas/StandardHeader'
         results:
-          type: object
-          properties:
-            traces:
-              type: array
-              items:
-                $ref: '#/components/schemas/JobTrace'
-            count:
-              type: integer
-            total_count:
-              type: integer
-            has_more:
-              type: boolean
-          required:
-            - traces
+          allOf:
+            - type: object
+              properties:
+                traces:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/JobTrace'
+              required:
+                - traces
+            - $ref: '#/components/schemas/PaginationMeta'
       required:
         - header
         - results
@@ -1263,20 +1288,16 @@ components:
         header:
           $ref: '#/components/schemas/StandardHeader'
         results:
-          type: object
-          properties:
-            traces:
-              type: array
-              items:
-                $ref: '#/components/schemas/Trace'
-            count:
-              type: integer
-            total_count:
-              type: integer
-            has_more:
-              type: boolean
-          required:
-            - traces
+          allOf:
+            - type: object
+              properties:
+                traces:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/Trace'
+              required:
+                - traces
+            - $ref: '#/components/schemas/PaginationMeta'
       required:
         - header
         - results
@@ -1319,11 +1340,203 @@ components:
         limited:
           type: boolean
           description: Indicates if the trace was limited due too many spans
-        spans:
+        span_count:
+          type: integer
+          description: Spans in the trace before compaction. compact=true only.
+        truncated:
+          type: boolean
+          description: Whether any spans were left out (see omitted_spans). compact=true only.
+        omitted_spans:
+          type: integer
+          description: >-
+            Spans left out of the tree: dropped to fit the node cap, or orphaned (parent
+            missing from the payload). compact=true only.
+        legacy_format:
+          type: boolean
+          description: >-
+            Present (true) on v1 traces, which have no span tree: all job traces, and
+            request traces from agents that don't send spans. spans is empty; use
+            timing_breakdown, allocation_breakdown, and operations instead.
+        timing_breakdown:
           type: array
+          description: >-
+            v1 traces only. Exclusive time per layer (ActiveRecord, View, ...), largest
+            first. compact=true drops zero layers and rounds to 0.01 ms.
           items:
             type: object
-            additionalProperties: true
+            properties:
+              layer:
+                type: string
+              exclusive_duration_ms:
+                type: number
+              call_count:
+                type: integer
+        allocation_breakdown:
+          type: array
+          description: >-
+            v1 traces only. Exclusive allocations per layer, largest first. Empty when
+            the agent didn't record allocations. compact=true drops zero layers.
+          items:
+            type: object
+            properties:
+              layer:
+                type: string
+              allocations:
+                type: integer
+              call_count:
+                type: integer
+        operations:
+          type: array
+          description: >-
+            v1 traces only. One row per operation the agent recorded, slowest first by
+            exclusive time. Repeat calls to the same operation and statement are merged
+            into call_count; there are no start times or nesting. compact=true keeps the
+            100 slowest and omits null fields.
+          items:
+            type: object
+            properties:
+              operation:
+                type: string
+                description: Layer and name, e.g. ActiveRecord/User/find
+              call_count:
+                type: integer
+              exclusive_duration_ms:
+                type: number
+              description:
+                type: string
+                nullable: true
+                description: SQL, URL, or other detail the agent recorded
+              backtrace:
+                type: array
+                nullable: true
+                items:
+                  type: string
+        omitted_operations:
+          type: integer
+          description: Operations left out to fit the cap. compact=true only, present only when > 0.
+        spans:
+          type: array
+          description: >-
+            Root spans of the trace. Each span nests its own children. TraceSpan by
+            default; CompactTraceSpan with compact=true. Empty on v1 traces.
+          items:
+            anyOf:
+              - $ref: '#/components/schemas/TraceSpan'
+              - $ref: '#/components/schemas/CompactTraceSpan'
+
+    TraceSpan:
+      type: object
+      properties:
+        id:
+          type: string
+        parent_id:
+          type: string
+          nullable: true
+          description: Span ID of the direct parent. Null for a root span.
+        operation:
+          type: string
+          description: Instrumented operation name, e.g. "ActiveRecord/User/find"
+        type:
+          type: string
+          description: Operation category, e.g. "ActiveRecord", "View", "Controller"
+        description:
+          type: string
+          nullable: true
+          description: Query text, URL, or other detail, when the agent captured one
+        args:
+          type: object
+          nullable: true
+          additionalProperties: true
+        start_time:
+          type: string
+          format: date-time
+        end_time:
+          type: string
+          format: date-time
+        duration_ms:
+          type: number
+          description: Total time spent in this span, in milliseconds
+        exclusive_duration_ms:
+          type: number
+          description: >-
+            Time spent in this span excluding its children, in milliseconds.
+            Overlapping children are counted once.
+        allocations:
+          type: number
+          description: Objects allocated during this span
+        tags:
+          type: object
+          additionalProperties: true
+        backtrace:
+          type: array
+          nullable: true
+          description: Captured for slow spans only. Null otherwise.
+          items:
+            type: object
+            properties:
+              file:
+                type: string
+              line:
+                type: string
+              function:
+                type: string
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/TraceSpan'
+
+    CompactTraceSpan:
+      type: object
+      description: >-
+        A span, or a group of identical sibling spans (same operation, description,
+        and args), returned with compact=true. Fields that would be null or empty are
+        omitted, as are zero allocations and omitted_spans.
+      required:
+        - operation
+        - duration_ms
+      properties:
+        operation:
+          type: string
+          description: >-
+            Instrumented operation name. ActiveRecord/SQL/other spans name their model
+            when known, e.g. "ActiveRecord/User/query".
+        description:
+          type: string
+        args:
+          type: object
+          additionalProperties: true
+        count:
+          type: integer
+          description: Spans collapsed into this node. Omitted when 1.
+        duration_ms:
+          type: number
+          description: Total time across the collapsed spans, in milliseconds
+        avg_duration_ms:
+          type: number
+          description: Mean time per collapsed span. Present only with count.
+        exclusive_duration_ms:
+          type: number
+          description: Time excluding children, in milliseconds. Omitted when equal to duration_ms.
+        allocations:
+          type: number
+        tags:
+          type: object
+          description: >-
+            Custom tags shared by every collapsed span. Tags already reported in other
+            fields (SQL, allocation counters, backtrace, args) are left out.
+          additionalProperties: true
+        backtrace:
+          type: array
+          description: Frames formatted as "file:line:in function". Captured for slow spans only.
+          items:
+            type: string
+        omitted_spans:
+          type: integer
+          description: Spans under this node dropped to fit the node cap
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/CompactTraceSpan'
 
     TraceDetailResponse:
       type: object
@@ -1553,20 +1766,16 @@ components:
         header:
           $ref: '#/components/schemas/StandardHeader'
         results:
-          type: object
-          properties:
-            anomaly_events:
-              type: array
-              items:
-                $ref: '#/components/schemas/AnomalyEvent'
-            count:
-              type: integer
-            total_count:
-              type: integer
-            has_more:
-              type: boolean
-          required:
-            - anomaly_events
+          allOf:
+            - type: object
+              properties:
+                anomaly_events:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/AnomalyEvent'
+              required:
+                - anomaly_events
+            - $ref: '#/components/schemas/PaginationMeta'
       required:
         - header
         - results

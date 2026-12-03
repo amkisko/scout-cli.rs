@@ -1,5 +1,6 @@
 //! Read and write archive files with idempotent semantics.
 
+use crate::archive::files::{read_json, read_json_checked, write_json_atomic, ArchiveReadError};
 use crate::archive::layout::{
     AppManifest, ArchiveLayout, Manifest, RangeSnapshotMeta, MANIFEST_VERSION,
 };
@@ -138,8 +139,19 @@ impl ArchiveStore {
         from: &str,
         to: &str,
     ) -> Result<RangeSnapshotFile, String> {
+        self.try_load_range_snapshot(app_id, resource, from, to)
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn try_load_range_snapshot(
+        &self,
+        app_id: u64,
+        resource: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<RangeSnapshotFile, ArchiveReadError> {
         let path = self.layout.range_snapshot_path(app_id, resource, from, to);
-        read_json(&path)
+        read_json_checked(&path)
     }
 
     pub fn find_range_snapshot(
@@ -204,8 +216,18 @@ impl ArchiveStore {
         metric_type: &str,
         date: &str,
     ) -> Result<MetricBucket, String> {
+        self.try_load_metric_bucket(app_id, metric_type, date)
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn try_load_metric_bucket(
+        &self,
+        app_id: u64,
+        metric_type: &str,
+        date: &str,
+    ) -> Result<MetricBucket, ArchiveReadError> {
         let path = self.layout.metric_bucket_path(app_id, metric_type, date);
-        read_json(&path)
+        read_json_checked(&path)
     }
 
     pub fn list_metric_bucket_dates(&self, app_id: u64, metric_type: &str) -> Vec<String> {
@@ -366,28 +388,4 @@ fn load_manifest(layout: &ArchiveLayout) -> Result<Manifest, String> {
         manifest.version = MANIFEST_VERSION;
     }
     Ok(manifest)
-}
-
-pub(crate) fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T, String> {
-    let contents = fs::read_to_string(path).map_err(|error| error.to_string())?;
-    serde_json::from_str(&contents).map_err(|error| error.to_string())
-}
-
-fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-    }
-    let serialized = serde_json::to_string_pretty(value).map_err(|error| error.to_string())?;
-    let temp_path = temp_path_for(path);
-    fs::write(&temp_path, serialized).map_err(|error| error.to_string())?;
-    fs::rename(&temp_path, path).map_err(|error| error.to_string())?;
-    Ok(())
-}
-
-fn temp_path_for(path: &Path) -> PathBuf {
-    let file_name = path
-        .file_name()
-        .map(|value| value.to_string_lossy().to_string())
-        .unwrap_or_else(|| "archive.tmp".to_string());
-    path.with_file_name(format!("{file_name}.tmp"))
 }

@@ -3,6 +3,7 @@
 mod diff;
 mod export;
 mod fetch;
+mod files;
 mod item_series;
 mod layout;
 mod metrics;
@@ -13,6 +14,7 @@ mod store;
 mod traces;
 mod windows;
 
+pub use files::ArchiveReadError;
 pub use metrics::MetricBucket;
 
 pub use diff::{

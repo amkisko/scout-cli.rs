@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Refresh `docs/openapi.yaml` from the live Scout export; keep house notes for `/usage` and `trace_type`.
+- Warn on stderr when a list page has `has_more=true` (use `--limit` / `--offset`; silenced by `--quiet`).
+- Make `--plain` emit one TSV row per item for paginated wrappers (`traces`, `jobs`, `anomaly_events`, …).
+- Make the terminal browser opt-in with `tui` and shell completions and the manual page opt-in with `cli-docs` (RFC 0008).
+- Reduce memory and CPU use when comparing large archived snapshots with `scout diff`.
+- Show the archive pull hint only when a snapshot is missing.
+
 ## 0.6.2 (2026-11-08)
 
 - Refresh `docs/openapi.yaml` for org `/usage`, jobs, trace `compact=true`, and list pagination on jobs, traces, and anomaly events.

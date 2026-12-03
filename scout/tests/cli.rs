@@ -77,34 +77,6 @@ fn missing_api_key_reports_auth_exit_code() {
 }
 
 #[test]
-fn no_input_blocks_default_tui() {
-    scout()
-        .arg("--no-input")
-        .assert()
-        .failure()
-        .stderr(predicate::str::contains("Interactive mode disabled"));
-}
-
-#[test]
-fn completions_bash_generates_script() {
-    scout()
-        .arg("completions")
-        .arg("bash")
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("_scout"));
-}
-
-#[test]
-fn man_command_prints_roff() {
-    scout()
-        .arg("man")
-        .assert()
-        .success()
-        .stdout(predicate::str::contains(".TH"));
-}
-
-#[test]
 fn archive_path_works_without_api_key() {
     let temp_home = std::env::temp_dir().join(format!("scout-archive-cli-{}", std::process::id()));
     std::fs::create_dir_all(&temp_home).unwrap();

@@ -12,6 +12,8 @@ already taken by unrelated projects.
 cargo install scoutapm-cli
 # or from the repository path:
 cargo install --path scout
+# optional terminal browser and documentation generators:
+cargo install scoutapm-cli --features tui,cli-docs
 ```
 
 Store the ScoutAPM API key in a secret backend (1Password, Bitwarden, or

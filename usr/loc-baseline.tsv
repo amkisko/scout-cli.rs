@@ -1,16 +1,15 @@
 # path<TAB>lines — files above the hard limit; do not grow
 scout/src/archive_cmd.rs	426
-scout/src/cli.rs	707
+scout/src/cli.rs	686
 scout/src/commands.rs	545
-scout/src/diff_cmd.rs	356
-scout/src/lib.rs	386
-scout/src/output.rs	321
+scout/src/diff_cmd.rs	349
+scout/src/lib.rs	365
 scout/src/tui.rs	1334
-scout/tests/cli.rs	643
-scout_lib/src/archive/diff.rs	447
+scout/tests/cli.rs	615
+scout_lib/src/archive/diff.rs	442
 scout_lib/src/archive/export.rs	653
 scout_lib/src/archive/pull.rs	347
-scout_lib/src/archive/store.rs	393
+scout_lib/src/archive/store.rs	391
 scout_lib/src/client.rs	1016
 scout_lib/src/config.rs	597
 scout_lib/src/helpers.rs	549

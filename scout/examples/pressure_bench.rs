@@ -157,12 +157,12 @@ fn main() {
             let render_us = timed_us(|| {
                 let mut results: Vec<serde_json::Value> = Vec::with_capacity(resolved.len());
                 results.extend(resolved.iter().map(|(index, id, args)| {
-                        serde_json::json!({
-                            "index": index,
-                            "id": id,
-                            "args": args,
-                            "ok": true
-                        })
+                    serde_json::json!({
+                        "index": index,
+                        "id": id,
+                        "args": args,
+                        "ok": true
+                    })
                 }));
                 let body = serde_json::json!({
                     "operations": results.len(),

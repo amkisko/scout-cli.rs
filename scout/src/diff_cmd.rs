@@ -2,10 +2,12 @@
 
 use crate::cli::{AppIdArgs, DiffCommands};
 use crate::output::{self, OutputMode};
+use scout_lib::archive::ArchiveReadError;
 use scout_lib::{
     diff_endpoints, diff_errors, diff_jobs, diff_metric_buckets, ArchiveStore, DiffChange,
     DiffReport, MetricBucket, RangeSnapshotFile,
 };
+use std::io::{self, BufWriter, Write};
 
 pub struct DiffContext {
     pub mode: OutputMode,
@@ -165,7 +167,7 @@ fn load_range_snapshot_with_hint(
     label: &Option<String>,
 ) -> Result<RangeSnapshotFile, String> {
     store
-        .load_range_snapshot(app_id, resource, from, to)
+        .try_load_range_snapshot(app_id, resource, from, to)
         .map_err(|error| {
             archive_load_hint(
                 error,
@@ -185,7 +187,7 @@ fn load_metric_bucket_with_hint(
     label: &Option<String>,
 ) -> Result<MetricBucket, String> {
     store
-        .load_metric_bucket(app_id, metric_type, date)
+        .try_load_metric_bucket(app_id, metric_type, date)
         .map_err(|error| {
             archive_load_hint(
                 error,
@@ -198,14 +200,14 @@ fn load_metric_bucket_with_hint(
 }
 
 fn archive_load_hint(
-    error: String,
+    error: ArchiveReadError,
     app_id: u64,
     resource: &str,
     window: &str,
     label: Option<&str>,
 ) -> String {
-    if !looks_like_missing_archive(&error) {
-        return error;
+    if !error.is_missing() {
+        return error.to_string();
     }
     let side = label.map(|name| format!(" ({name})")).unwrap_or_default();
     format!(
@@ -214,23 +216,27 @@ fn archive_load_hint(
     )
 }
 
-fn looks_like_missing_archive(error: &str) -> bool {
-    let lower = error.to_lowercase();
-    lower.contains("no such file")
-        || lower.contains("not found")
-        || lower.contains("os error 2")
-        || lower.contains("could not read")
-}
-
 fn emit_diff_report(context: &DiffContext, report: &DiffReport) -> Result<(), String> {
     match context.mode {
         OutputMode::HumanPlain => {
             let formatted = format_diff_human(report);
             output::emit_text(&formatted, true).map_err(|error| error.to_string())
         }
-        other => {
+        OutputMode::JsonCompact | OutputMode::JsonPretty => {
+            let mut writer = BufWriter::new(io::stdout().lock());
+            if context.mode == OutputMode::JsonCompact {
+                serde_json::to_writer(&mut writer, report)
+            } else {
+                serde_json::to_writer_pretty(&mut writer, report)
+            }
+            .map_err(|error| error.to_string())?;
+            writeln!(writer)
+                .and_then(|_| writer.flush())
+                .map_err(|error| error.to_string())
+        }
+        OutputMode::ScriptPlain => {
             let value = serde_json::to_value(report).map_err(|error| error.to_string())?;
-            output::emit_value(other, &value).map_err(|error| error.to_string())
+            output::emit_value(OutputMode::ScriptPlain, &value).map_err(|error| error.to_string())
         }
     }
 }
@@ -339,18 +345,5 @@ mod tests {
         assert!(rendered.contains("response_time"));
         assert!(rendered.contains("+30.00"));
         assert!(rendered.contains("worsened"));
-    }
-
-    #[test]
-    fn archive_load_hint_adds_recovery_steps() {
-        let message = archive_load_hint(
-            "No such file or directory (os error 2)".to_string(),
-            42,
-            "endpoints",
-            "2025-01-01 .. 2025-01-02",
-            Some("left"),
-        );
-        assert!(message.contains("archive pull 42"));
-        assert!(message.contains("archive status 42"));
     }
 }

@@ -99,6 +99,8 @@ cargo install --path scout
 # or from crates.io / git
 cargo install scoutapm-cli
 cargo install --git https://github.com/amkisko/scout-cli.rs --package scoutapm-cli
+# optional: include the terminal browser and documentation generators
+cargo install --path scout --features tui,cli-docs
 # optional: include parquet archive export (larger binary)
 cargo install --path scout --features export-parquet
 ```
@@ -145,7 +147,7 @@ See [packaging/flatpak/](packaging/flatpak/). Build may require a Rust-enabled S
 
 ## Usage
 
-All [OpenAPI v0.1](docs/openapi.yaml) endpoints are supported via matching `scout` subcommands. For upstream API notes and the live OpenAPI export, see [ScoutAPM API docs](https://scoutapm.com/docs/api).
+All [OpenAPI v0.1](docs/openapi.yaml) endpoints are supported via matching `scout` subcommands. The bundled spec mirrors the live export at `https://scoutapm.com/api/v0/openapi.yaml`, plus house annotations for `/usage` and `trace_type`. For upstream API notes, see [ScoutAPM API docs](https://scoutapm.com/docs/api).
 
 - `/usage` -> `scout billing` (org billed transactions, nodes, errors, logs)
 - `/apps`, metrics, endpoints -> `scout apps`, `metric`, `endpoints` (`--sort-by`, `--limit`, `--offset` on endpoint lists)
@@ -154,7 +156,7 @@ All [OpenAPI v0.1](docs/openapi.yaml) endpoints are supported via matching `scou
 - Anomalies, errors, insights -> `anomaly-events`, `errors`, `insights*` (`anomaly-events` accepts `--limit` / `--offset`; insights history keeps cursor pagination)
 - `scout usage`: web transaction estimates from throughput (not in the OpenAPI file)
 
-Gaps: none for documented OpenAPI paths; `scout usage` is an extra convenience command beyond the bundled spec.
+Gaps: none for documented OpenAPI paths; `scout usage` is an extra convenience command beyond the bundled spec. List commands that return `has_more=true` print a stderr hint to page with `--limit` / `--offset` (unless `--quiet`). `--plain` unwraps paginated list wrappers into one TSV row per item.
 
 Output format: use `-o` / `--output`, `--json`, or `--plain`:
 
@@ -166,18 +168,18 @@ Output format: use `-o` / `--output`, `--json`, or `--plain`:
 
 Global flags: `--quiet`, `--verbose`, `--debug`, `--no-color`, `--no-input`, `--timeout`, `--api-base`. Use `scout config --dry-run` to preview config writes. Most flags work before or after the subcommand.
 
-Shell completions: `scout completions bash|zsh|fish` (also installed by Homebrew and AUR packages).
+The `cli-docs` feature enables `scout completions bash|zsh|fish` and `scout man`. Homebrew and AUR packages enable it and install the generated files.
 
 Uninstall: remove the binary (`brew uninstall scout-cli`, `cargo uninstall scout`, or your package manager). Config in `SCOUT_HOME` / `~/.config/scout` is left in place unless you delete it manually.
 
-Interactive TUI: run `scout` with no arguments to start the interactive TUI and browse apps and endpoints (arrow keys to select, Enter to load endpoints for the selected app, `?` for shortcuts, q or Esc to quit). Timestamps are shown in your local timezone by default; use `--utc` to show UTC only. Use `--no-input` or run in a non-terminal environment to disable the TUI.
+With the `tui` feature, run `scout` with no arguments to start the interactive browser and browse apps and endpoints (arrow keys to select, Enter to load endpoints for the selected app, `?` for shortcuts, q or Esc to quit). Timestamps are shown in your local timezone by default; use `--utc` to show UTC only. Use `--no-input` or run in a non-terminal environment to disable the TUI.
 
 ```bash
 # Plain text (default)
 scout apps
 scout -o json apps    # JSON output
 
-# Interactive TUI (no arguments)
+# Interactive browser (requires the tui feature)
 scout
 
 # Applications
@@ -234,6 +236,7 @@ scout insights-history-by-type 123 n_plus_one [same options]
 # Utilities
 scout parse-url "https://scoutapm.com/apps/123/endpoints/.../trace/456"
 scout parse-url -   # read URL from stdin
+# With the cli-docs feature:
 scout completions bash > ~/.local/share/bash-completion/completions/scout
 scout man > /tmp/scout.1
 scout version

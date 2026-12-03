@@ -15,7 +15,7 @@ class ScoutCli < Formula
   depends_on "rust" => :build
 
   def install
-    system "cargo", "install", *std_cargo_args(path: "scout")
+    system "cargo", "install", *std_cargo_args(path: "scout"), "--features", "cli-docs"
     bash_completion.install shell_output("#{bin}/scout completions bash"), "scout"
     zsh_completion.install shell_output("#{bin}/scout completions zsh"), "_scout"
     fish_completion.install shell_output("#{bin}/scout completions fish"), "scout.fish"

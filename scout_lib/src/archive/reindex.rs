@@ -1,6 +1,7 @@
 //! Recover archive manifest records from files already on disk.
 
-use crate::archive::store::{read_json, ArchiveStore, RangeSnapshotFile};
+use crate::archive::files::read_json;
+use crate::archive::store::{ArchiveStore, RangeSnapshotFile};
 use std::fs;
 use std::path::PathBuf;
 

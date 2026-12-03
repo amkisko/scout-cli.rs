@@ -3,10 +3,12 @@
 pub mod archive_cmd;
 pub mod batch_cmd;
 pub mod billing_cmd;
+#[cfg(feature = "tui")]
 pub mod chart;
 pub mod cli;
 pub mod cli_error;
 pub mod commands;
+#[cfg(feature = "cli-docs")]
 pub mod completions;
 pub mod concurrency;
 pub mod config_cmd;
@@ -14,17 +16,21 @@ pub mod diff_cmd;
 pub mod docs_cmd;
 pub mod execute;
 pub mod exit;
+#[cfg(feature = "cli-docs")]
 pub mod man;
 pub mod output;
 pub mod setup_cmd;
+#[cfg(feature = "tui")]
 pub mod tui;
+#[cfg(feature = "tui")]
+mod tui_entry;
 pub mod usage_cmd;
 pub mod usage_report;
 pub mod util;
 pub mod web;
 
 use clap::Parser;
-use cli::{Cli, Commands, ConfigCommands, OutputFormatArg, TuiTabArg};
+use cli::{Cli, Commands, ConfigCommands, OutputFormatArg};
 use cli_error::{print_error, print_scout_error, ErrorContext};
 use commands::RunContext;
 use exit::AppExit;
@@ -71,10 +77,12 @@ fn try_run() -> Result<(), AppExit> {
         return Ok(());
     }
 
+    #[cfg(feature = "cli-docs")]
     if let Some(Commands::Completions { shell }) = cli.command {
         return completions::run(shell).map_err(|error| print_error(&error, &error_context));
     }
 
+    #[cfg(feature = "cli-docs")]
     if matches!(cli.command, Some(Commands::Man)) {
         return man::run().map_err(|error| print_error(&error, &error_context));
     }
@@ -160,26 +168,9 @@ fn try_run() -> Result<(), AppExit> {
         }
     }
 
+    #[cfg(feature = "tui")]
     if cli.command.is_none() {
-        if cli.no_input {
-            return Err(print_error(
-                "Interactive mode disabled. Pass a subcommand for non-interactive use.",
-                &error_context,
-            ));
-        }
-        if !util::stdin_is_tty() || !util::stdout_is_tty() {
-            util::print_concise_usage(
-                None,
-                "Query ScoutAPM from the terminal. Pass a subcommand, or run \
-                 with no arguments in a terminal for the interactive browser.",
-                &[
-                    "scout apps",
-                    "scout endpoints 123 --range 1day",
-                    "scout --help",
-                ],
-            );
-            return Err(AppExit::Usage);
-        }
+        tui_entry::check_input(cli.no_input, &error_context)?;
     }
 
     let runtime = tokio::runtime::Runtime::new()
@@ -189,6 +180,7 @@ fn try_run() -> Result<(), AppExit> {
 }
 
 async fn run_async(cli: Cli, error_context: ErrorContext) -> Result<(), AppExit> {
+    #[cfg(feature = "tui")]
     if cli.command.is_none() {
         util::progress_message(cli.quiet, "Starting Scout…");
     }
@@ -205,22 +197,9 @@ async fn run_async(cli: Cli, error_context: ErrorContext) -> Result<(), AppExit>
         error_context: error_context.clone(),
     };
 
+    #[cfg(feature = "tui")]
     if cli.command.is_none() {
-        let tui_options = tui::Options {
-            app: cli.app.clone(),
-            tab: match cli.tab {
-                TuiTabArg::Endpoints => tui::Tab::Endpoints,
-                TuiTabArg::Insights => tui::Tab::Insights,
-                TuiTabArg::Metrics => tui::Tab::Metrics,
-                TuiTabArg::Errors => tui::Tab::Errors,
-            },
-            refresh_secs: cli.refresh,
-            use_utc: cli.utc,
-            no_color: cli.no_color || !util::color_enabled(cli.no_color),
-        };
-        return tui::run(&client, tui_options)
-            .await
-            .map_err(|error| print_error(&error, &error_context));
+        return tui_entry::run(&client, &cli, &error_context).await;
     }
 
     let command = cli.command.unwrap();

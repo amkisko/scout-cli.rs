@@ -42,6 +42,7 @@ pub async fn run_api_command(
 ) -> Result<(), Error> {
     let web_command = command.clone();
     let value = api_command_value(client, command, context).await?;
+    output::warn_if_has_more(&value, context.quiet);
     output::emit_value(context.mode, &value).map_err(Error::Other)?;
     if context.web {
         if let Some(url) = web_url_for_command(client, &web_command, context).await? {
@@ -122,6 +123,7 @@ pub async fn api_command_value(
     command: Commands,
     context: &RunContext,
 ) -> Result<Value, Error> {
+    let unrouted = || Error::Other("command is handled outside api_command_value".to_string());
     match command {
         Commands::Apps { active_since } => {
             status_message(context.quiet, "Fetching applications…");
@@ -515,8 +517,9 @@ pub async fn api_command_value(
             let parsed = parse_scout_url(&url).map_err(Error::Other)?;
             Ok(serde_json::to_value(&parsed).map_err(|error| Error::Other(error.to_string()))?)
         }
+        #[cfg(feature = "cli-docs")]
+        Commands::Completions { .. } | Commands::Man => Err(unrouted()),
         Commands::Config { .. }
-        | Commands::Completions { .. }
         | Commands::Diff { .. }
         | Commands::Archive { .. }
         | Commands::Batch { .. }
@@ -524,10 +527,7 @@ pub async fn api_command_value(
         | Commands::Docs { .. }
         | Commands::Usage { .. }
         | Commands::Billing
-        | Commands::Man
-        | Commands::Version => Err(Error::Other(
-            "command is handled outside api_command_value".to_string(),
-        )),
+        | Commands::Version => Err(unrouted()),
     }
 }
 
