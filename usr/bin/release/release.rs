@@ -1,5 +1,6 @@
 //! Release script: format check, clippy, test, then tag and publish.
-//! Run from repository root: cargo run -p release
+//! Prefer `make release` from the repository root (runs this binary, then
+//! `make clean`). `cargo run -p release` alone does not wipe `target/`.
 
 use std::io::{self, Write};
 use std::process::Command;

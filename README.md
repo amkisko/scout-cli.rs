@@ -304,7 +304,8 @@ API key: configure one secret backend in `~/.scout/config.env` or via env vars (
 - Format: `cargo fmt --all`
 - Lint: `cargo clippy --workspace --all-targets -- -D warnings`
 - Tests: `cargo test --workspace`
-- Release (from repo root): `cargo run -p release` — runs checks, verifies packaging, then publish and GitHub release.
+- Clean: `make clean` (`cargo clean`)
+- Release (from repo root): `make release` — runs checks, verifies packaging, publish and GitHub release, then `make clean`. `cargo run -p release` alone does not clean.
 - Packaging sync: `make sync-packaging` (or `cargo run -p release --bin sync-packaging`) — align packaging manifests with the workspace version in `Cargo.toml`.
 
 ## Repository layout

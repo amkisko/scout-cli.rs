@@ -1,4 +1,4 @@
-.PHONY: lint build install fmt clippy check-loc test sync-packaging check-packaging release bump-homebrew
+.PHONY: lint build clean install fmt clippy check-loc test sync-packaging check-packaging release bump-homebrew
 
 CARGO ?= cargo
 HOMEBREW_TAP ?= $(abspath ../homebrew-tap)
@@ -19,6 +19,9 @@ check-loc:
 build:
 	$(CARGO) build --workspace
 
+clean:
+	$(CARGO) clean
+
 test:
 	$(CARGO) test --workspace
 
@@ -31,8 +34,11 @@ sync-packaging:
 check-packaging:
 	$(CARGO) run -p release --bin sync-packaging -- --check
 
+# After a successful publish, wipe target/ so release and tooling artifacts do not accumulate.
+# `cargo run -p release` alone does not clean.
 release:
 	$(CARGO) run -p release
+	$(MAKE) clean
 
 # Requires the GitHub tag to exist. Updates sibling homebrew-tap and packaging formula.
 bump-homebrew:

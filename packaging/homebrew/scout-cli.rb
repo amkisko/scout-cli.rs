@@ -8,7 +8,7 @@ class ScoutCli < Formula
   homepage "https://github.com/amkisko/scout-cli.rs"
   url "https://github.com/amkisko/scout-cli.rs/archive/refs/tags/v0.7.0.tar.gz"
   # Fill before release: shasum -a 256 <(curl -sL https://github.com/amkisko/scout-cli.rs/archive/refs/tags/vX.Y.Z.tar.gz)
-  sha256 "1cf42adadd3fd9087967bd4c4dfae4ac855fc4745d746bb947883f128e5d3a5c"
+  sha256 "2492a343a4c2fee63c9a0b30f081da4cf78e50cbfda1d45ee128634213faef62"
   license "MIT"
   head "https://github.com/amkisko/scout-cli.rs.git", branch: "main"
 
